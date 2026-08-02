@@ -71,11 +71,17 @@
             padding:4px; min-height:22px;
         }
         .canvas-container {
-            position:relative; width:100%; aspect-ratio:840/440; max-height:55vh;
+            position:relative; width:100%;
+            aspect-ratio: 2 / 1;
+            max-height:55vh;
             background:#000; border-radius:12px; overflow:hidden;
-            box-shadow:inset 0 0 30px rgba(0,0,0,0.8); cursor:crosshair; touch-action:none;
+            box-shadow:inset 0 0 30px rgba(0,0,0,0.8);
+            display:flex; align-items:center; justify-content:center;
+            touch-action:none;
         }
-        .canvas-container canvas { display:block; width:100%; height:100%; }
+        .canvas-container canvas {
+            display:block;
+        }
         .bottom-bar {
             display:flex; align-items:center; justify-content:center; gap:10px;
             flex-wrap:wrap; padding:6px 0;
@@ -132,7 +138,6 @@
             .player-score { font-size:1rem; padding:3px 10px; }
             .btn { padding:8px 14px; font-size:0.75rem; }
             .status-bar { font-size:0.7rem; }
-            .canvas-container { max-height:40vh; }
         }
     </style>
 </head>
@@ -266,14 +271,14 @@
     }
 
     const canvas=document.getElementById('gameCanvas'), ctx=canvas.getContext('2d');
-    const LOGIC_WIDTH=840, LOGIC_HEIGHT=440;
-    const TABLE_LEFT=40, TABLE_TOP=40, TABLE_RIGHT=800, TABLE_BOTTOM=400;
-    const TABLE_CENTER_X=420, TABLE_CENTER_Y=220;
-    const BAULK_X = TABLE_LEFT + (TABLE_RIGHT-TABLE_LEFT)*0.25;
-    const D_RADIUS=75, BALL_RADIUS=15, BALL_DIAMETER=30, POCKET_RADIUS=26;
-    const MAX_PULLBACK = 80;
-    const MAX_POWER_DIST = 250;
-    const FORCE_RING_FACTOR = 30;
+    // 逻辑世界 2:1 比例
+    const LOGIC_WIDTH=840, LOGIC_HEIGHT=420;
+    const TABLE_LEFT=40, TABLE_TOP=40, TABLE_RIGHT=800, TABLE_BOTTOM=380;
+    const TABLE_CENTER_X = (TABLE_LEFT + TABLE_RIGHT) / 2; // 420
+    const TABLE_CENTER_Y = (TABLE_TOP + TABLE_BOTTOM) / 2; // 210
+    const BAULK_X = TABLE_LEFT + (TABLE_RIGHT-TABLE_LEFT)*0.25; // 230
+    const D_RADIUS = 75, BALL_RADIUS = 15, BALL_DIAMETER = 30, POCKET_RADIUS = 26;
+    const MAX_PULLBACK = 80, MAX_POWER_DIST = 250, FORCE_RING_FACTOR = 30;
 
     const pockets = [
         {x:TABLE_LEFT, y:TABLE_TOP}, {x:TABLE_RIGHT, y:TABLE_TOP},
@@ -289,16 +294,17 @@
         const balls=[];
         balls.push({id:'cue', type:BALL_TYPE.CUE, color:'#f8f8f8', x:0, y:0, vx:0,vy:0,radius:BALL_RADIUS,value:0,isPocketed:true,isCue:true});
         const redStartX=590, rowSpacing=BALL_DIAMETER*Math.cos(Math.PI/6), colSpacing=BALL_DIAMETER;
-        const rows=[[1,redStartX,TABLE_CENTER_Y],[2,redStartX+rowSpacing,TABLE_CENTER_Y-colSpacing/2],[3,redStartX+rowSpacing*2,TABLE_CENTER_Y-colSpacing],[4,redStartX+rowSpacing*3,TABLE_CENTER_Y-colSpacing*1.5],[5,redStartX+rowSpacing*4,TABLE_CENTER_Y-colSpacing*2]];
+        const redStartY = TABLE_CENTER_Y; // 210
+        const rows=[[1,redStartX,redStartY],[2,redStartX+rowSpacing,redStartY-colSpacing/2],[3,redStartX+rowSpacing*2,redStartY-colSpacing],[4,redStartX+rowSpacing*3,redStartY-colSpacing*1.5],[5,redStartX+rowSpacing*4,redStartY-colSpacing*2]];
         let rid=1;
         rows.forEach(([cnt,rx,ry])=>{ for(let i=0;i<cnt;i++) balls.push({id:'red_'+rid++,type:BALL_TYPE.RED,color:'#d63031',x:rx,y:ry+i*colSpacing,vx:0,vy:0,radius:BALL_RADIUS,value:1,isPocketed:false,isCue:false,originalX:rx,originalY:ry+i*colSpacing}); });
         const colors=[
-            {id:'yellow',type:BALL_TYPE.YELLOW,color:'#fdcb6e',x:BAULK_X,y:TABLE_CENTER_Y + D_RADIUS,val:2},
-            {id:'green',type:BALL_TYPE.GREEN,color:'#00b894',x:BAULK_X,y:TABLE_CENTER_Y - D_RADIUS,val:3},
-            {id:'brown',type:BALL_TYPE.BROWN,color:'#8B4513',x:BAULK_X,y:TABLE_CENTER_Y,val:4},
-            {id:'blue',type:BALL_TYPE.BLUE,color:'#0984e3',x:TABLE_CENTER_X-20,y:TABLE_CENTER_Y,val:5},
-            {id:'pink',type:BALL_TYPE.PINK,color:'#e84393',x:redStartX-30,y:TABLE_CENTER_Y,val:6},
-            {id:'black',type:BALL_TYPE.BLACK,color:'#2d3436',x:redStartX+rowSpacing*4+30,y:TABLE_CENTER_Y,val:7}
+            {id:'yellow',type:BALL_TYPE.YELLOW,color:'#fdcb6e',x:BAULK_X, y:TABLE_CENTER_Y + D_RADIUS, val:2},
+            {id:'green',type:BALL_TYPE.GREEN,color:'#00b894',x:BAULK_X, y:TABLE_CENTER_Y - D_RADIUS, val:3},
+            {id:'brown',type:BALL_TYPE.BROWN,color:'#8B4513',x:BAULK_X, y:TABLE_CENTER_Y, val:4},
+            {id:'blue',type:BALL_TYPE.BLUE,color:'#0984e3',x:TABLE_CENTER_X-20, y:TABLE_CENTER_Y, val:5},
+            {id:'pink',type:BALL_TYPE.PINK,color:'#e84393',x:redStartX-30, y:TABLE_CENTER_Y, val:6},
+            {id:'black',type:BALL_TYPE.BLACK,color:'#2d3436',x:redStartX+rowSpacing*4+30, y:TABLE_CENTER_Y, val:7}
         ];
         colors.forEach(c=>balls.push({id:c.id,type:c.type,color:c.color,x:c.x,y:c.y,vx:0,vy:0,radius:BALL_RADIUS,value:c.val,isPocketed:false,isCue:false,originalX:c.x,originalY:c.y}));
         return balls;
@@ -392,47 +398,56 @@
     }
 
     function resizeCanvas(){
-        const rect=canvas.parentElement.getBoundingClientRect();
-        const dpr=Math.min(window.devicePixelRatio||1,2);
-        canvas.width=rect.width*dpr; canvas.height=rect.height*dpr;
-        canvas.style.width=rect.width+'px'; canvas.style.height=rect.height+'px';
+        const container = document.getElementById('canvasContainer');
+        const rect = container.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio||1,2);
+        // 保持2:1比例，选择宽度和高度中能容纳的尺寸
+        let displayWidth = rect.width;
+        let displayHeight = rect.height;
+        const aspect = 2.0 / 1.0;
+        if (displayWidth / displayHeight > aspect) {
+            // 容器太宽，以高度为准
+            displayWidth = displayHeight * aspect;
+        } else {
+            displayHeight = displayWidth / aspect;
+        }
+        canvas.width = displayWidth * dpr;
+        canvas.height = displayHeight * dpr;
+        canvas.style.width = displayWidth + 'px';
+        canvas.style.height = displayHeight + 'px';
     }
     function getScale(){
-        const sx=canvas.clientWidth/LOGIC_WIDTH, sy=canvas.clientHeight/LOGIC_HEIGHT;
-        return {sx,sy,dpr:Math.min(window.devicePixelRatio||1,2)};
+        const displayWidth = parseFloat(canvas.style.width);
+        const displayHeight = parseFloat(canvas.style.height);
+        const dpr = Math.min(window.devicePixelRatio||1,2);
+        return {
+            sx: displayWidth / LOGIC_WIDTH,
+            sy: displayHeight / LOGIC_HEIGHT,
+            dpr: dpr
+        };
     }
     function screenToLogic(cx,cy){
-        const rect=canvas.getBoundingClientRect();
-        return {x:((cx-rect.left)/rect.width)*LOGIC_WIDTH, y:((cy-rect.top)/rect.height)*LOGIC_HEIGHT};
+        const rect = canvas.getBoundingClientRect();
+        const x = (cx - rect.left) / rect.width * LOGIC_WIDTH;
+        const y = (cy - rect.top) / rect.height * LOGIC_HEIGHT;
+        return {x, y};
     }
 
     function getMaxAimDistance(cueX, cueY, angle) {
         let maxDist = Infinity;
         const cos = Math.cos(angle), sin = Math.sin(angle);
-        const leftLimit = TABLE_LEFT;
-        const rightLimit = TABLE_RIGHT;
-        const topLimit = TABLE_TOP;
-        const bottomLimit = TABLE_BOTTOM;
-        if (cos < -0.0001) {
-            const t = (leftLimit - cueX) / cos;
-            if (t > 0 && t < maxDist) maxDist = t;
-        } else if (cos > 0.0001) {
-            const t = (rightLimit - cueX) / cos;
-            if (t > 0 && t < maxDist) maxDist = t;
-        }
-        if (sin < -0.0001) {
-            const t = (topLimit - cueY) / sin;
-            if (t > 0 && t < maxDist) maxDist = t;
-        } else if (sin > 0.0001) {
-            const t = (bottomLimit - cueY) / sin;
-            if (t > 0 && t < maxDist) maxDist = t;
-        }
+        const leftLimit = TABLE_LEFT, rightLimit = TABLE_RIGHT;
+        const topLimit = TABLE_TOP, bottomLimit = TABLE_BOTTOM;
+        if (cos < -0.0001) { const t = (leftLimit - cueX) / cos; if (t>0 && t<maxDist) maxDist = t; }
+        else if (cos > 0.0001) { const t = (rightLimit - cueX) / cos; if (t>0 && t<maxDist) maxDist = t; }
+        if (sin < -0.0001) { const t = (topLimit - cueY) / sin; if (t>0 && t<maxDist) maxDist = t; }
+        else if (sin > 0.0001) { const t = (bottomLimit - cueY) / sin; if (t>0 && t<maxDist) maxDist = t; }
         return maxDist;
     }
 
     function render(){
-        const {sx,sy,dpr}=getScale();
-        const sxd=sx*dpr, syd=sy*dpr;
+        const {sx,sy,dpr} = getScale();
+        const sxd = sx * dpr, syd = sy * dpr;
         ctx.clearRect(0,0,canvas.width,canvas.height);
         ctx.fillStyle='#1a0a00'; ctx.fillRect(0,0,canvas.width,canvas.height);
 
@@ -629,7 +644,6 @@
             else if(targetType==='color') b.type!==BALL_TYPE.RED&&b.type!==BALL_TYPE.CUE? legalPocketed.push(b) : illegalPocketed.push(b);
             else b.type===COLOR_ORDER[colorSequenceIndex]? legalPocketed.push(b) : illegalPocketed.push(b);
         });
-
         illegalPocketed.forEach(b=>{
             b.isPocketed = false;
             if(b.originalX){ b.x=b.originalX; b.y=b.originalY; }
@@ -684,7 +698,9 @@
         cue.isPocketed=false; cue.vx=0;cue.vy=0;
         for(let i=0;i<50;i++){
             const tx=BAULK_X+(Math.random()-0.5)*D_RADIUS*1.5, ty=TABLE_CENTER_Y+(Math.random()-0.5)*D_RADIUS*1.2;
-            if(isInD(tx,ty) && !balls.some(b=>!b.isPocketed&&b!==cue&&Math.hypot(b.x-tx,b.y-ty)<BALL_DIAMETER)){ cue.x=tx; cue.y=ty; return; }
+            if(isInD(tx,ty) && !balls.some(b=>!b.isPocketed&&b!==cue&&Math.hypot(b.x-tx,b.y-ty)<BALL_DIAMETER)){
+                cue.x=tx; cue.y=ty; return;
+            }
         }
         cue.x=BAULK_X; cue.y=TABLE_CENTER_Y;
     }
@@ -735,34 +751,27 @@
         return Math.hypot(px-(x1+t*dx), py-(y1+t*dy));
     }
 
-    // 全局鼠标/触摸事件管理
+    // 全局瞄准控制
     function startGlobalAim() {
         window.addEventListener('mousemove', windowMouseMove);
         window.addEventListener('mouseup', windowMouseUp);
         window.addEventListener('touchmove', windowTouchMove, { passive: false });
         window.addEventListener('touchend', windowTouchEnd);
-        canvas.removeEventListener('mousemove', handleMove);
-        canvas.removeEventListener('mouseup', handleUp);
-        canvas.removeEventListener('touchmove', handleMove);
-        canvas.removeEventListener('touchend', handleUp);
     }
     function stopGlobalAim() {
         window.removeEventListener('mousemove', windowMouseMove);
         window.removeEventListener('mouseup', windowMouseUp);
         window.removeEventListener('touchmove', windowTouchMove);
         window.removeEventListener('touchend', windowTouchEnd);
-        canvas.addEventListener('mousemove', handleMove);
-        canvas.addEventListener('mouseup', handleUp);
-        canvas.addEventListener('touchmove', handleMove, { passive: false });
-        canvas.addEventListener('touchend', handleUp);
     }
 
     function windowMouseMove(e) {
+        if (!isAiming) return;
         const pos = screenToLogic(e.clientX, e.clientY);
-        aimCurrentX = pos.x;
-        aimCurrentY = pos.y;
+        aimCurrentX = pos.x; aimCurrentY = pos.y;
     }
     function windowMouseUp(e) {
+        if (!isAiming) return;
         stopGlobalAim();
         isAiming = false;
         const cue=balls.find(b=>b.isCue&&!b.isPocketed);
@@ -776,11 +785,11 @@
         e.preventDefault();
         if (!isAiming) return;
         const pos = screenToLogic(e.touches[0].clientX, e.touches[0].clientY);
-        aimCurrentX = pos.x;
-        aimCurrentY = pos.y;
+        aimCurrentX = pos.x; aimCurrentY = pos.y;
     }
     function windowTouchEnd(e) {
         e.preventDefault();
+        if (!isAiming) return;
         stopGlobalAim();
         isAiming = false;
         const cue=balls.find(b=>b.isCue&&!b.isPocketed);
@@ -813,21 +822,10 @@
         }
     }
 
-    function handleMove(e){
-        // 只在非全局瞄准时使用
-        if(isAiming) return;
-        e.preventDefault();
-        const pos=screenToLogic(e.touches?e.touches[0].clientX:e.clientX, e.touches?e.touches[0].clientY:e.clientY);
-        aimCurrentX=pos.x; aimCurrentY=pos.y;
-    }
+    // 备用本地事件（仅在非全局瞄准时使用）
+    function handleMove(e){}
     function handleUp(e){
-        if(isAiming) return;
-        e.preventDefault();
-        const cue=balls.find(b=>b.isCue&&!b.isPocketed);
-        if(!cue||gameState!=='aiming') return;
-        const dx=aimStartX-aimCurrentX, dy=aimStartY-aimCurrentY, dist=Math.sqrt(dx*dx+dy*dy);
-        if(dist<5) return;
-        shootBall(dx/dist, dy/dist, Math.min(dist/MAX_POWER_DIST,1));
+        // 不再处理，由全局事件负责
     }
 
     canvas.addEventListener('mousedown',handleDown);
