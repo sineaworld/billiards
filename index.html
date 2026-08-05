@@ -151,13 +151,13 @@
             box-shadow:0 10px 40px rgba(0,0,0,0.7); color:#fff;
         }
         .overlay-dialog h2 { font-size:1.5rem; margin-bottom:6px; color:#f1c40f; }
-        .mode-btn-group, .difficulty-group, .first-player-group { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:12px; }
-        .mode-btn, .difficulty-btn, .first-btn {
-            padding:12px 18px; border-radius:16px; border:2px solid #444;
+        .mode-btn-group { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:16px; }
+        .mode-btn {
+            padding:14px 22px; border-radius:16px; border:2px solid #444;
             cursor:pointer; font-weight:700; background:#253545; color:#ccc;
-            transition:0.25s; min-width:80px;
+            transition:0.25s; min-width:100px;
         }
-        .mode-btn.selected, .difficulty-btn.selected, .first-btn.selected {
+        .mode-btn.selected {
             border-color:#f1c40f; background:#3d5a40; color:#fff;
             box-shadow:0 0 18px rgba(241,196,15,0.35);
         }
@@ -232,32 +232,18 @@
     </div>
 </div>
 
-<!-- 开局选择覆盖层 -->
 <div class="overlay" id="overlay">
     <div class="overlay-dialog">
         <h2>🎱 斯诺克桌球</h2>
-        <p style="color:#aaa; margin-bottom:10px;">选择对手模式</p>
-        <div class="mode-btn-group">
+        <p style="color:#aaa; margin-bottom:12px;">选择对手模式</p>
+        <div class="mode-btn-group" id="modeGroup">
             <button class="mode-btn selected" id="modeAuto" onclick="selectMode('auto')">🤖 AI对手</button>
             <button class="mode-btn" id="modeManual" onclick="selectMode('manual')">👥 双人轮流</button>
         </div>
-        <!-- 人机难度选择 -->
-        <div id="difficultyPanel">
-            <p style="color:#aaa; margin-bottom:6px;">选择AI难度</p>
-            <div class="difficulty-group">
-                <button class="difficulty-btn selected" id="diff1" onclick="selectDifficulty(1)">难度1</button>
-                <button class="difficulty-btn" id="diff2" onclick="selectDifficulty(2)">难度2</button>
-            </div>
+        <div id="subOptions" style="margin-bottom:16px; text-align:center;">
+            <!-- 动态内容 -->
         </div>
-        <!-- 双人先手选择 -->
-        <div id="firstPlayerPanel" style="display:none;">
-            <p style="color:#aaa; margin-bottom:6px;">谁先开球</p>
-            <div class="first-player-group">
-                <button class="first-btn selected" id="firstPlayer1" onclick="selectFirstPlayer(1)">玩家1</button>
-                <button class="first-btn" id="firstPlayer2" onclick="selectFirstPlayer(2)">玩家2</button>
-            </div>
-        </div>
-        <button class="start-btn" onclick="startGame()">🎯 开始游戏</button>
+        <button class="start-btn" id="btnStart" onclick="startGame()">🎯 开始游戏</button>
         <p style="color:#888;font-size:0.7rem;margin-top:12px;">拖拽白球瞄准 · 松手击球</p>
     </div>
 </div>
@@ -273,86 +259,134 @@
 </div>
 
 <script>
-    // ==================== 头像链接配置 ====================
-    // ★★★ 在这里粘贴您的头像图片链接（800x800）★★★
-    const AVATAR_HEAD0 = ""; // 玩家自己
-    const AVATAR_HEAD1 = "1.jpg"; // 对手1 / 双人玩家1
-    const AVATAR_HEAD2 = "2.jpg"; // 对手2 / 双人玩家2
+    // ★★★ 头像链接配置 ★★★ (图片大小建议800x800px)
+    const AVATAR_PLAYER0 = ""; // 玩家自己的头像 (人机对战)
+    const AVATAR_PLAYER1 = ""; // 对手头像1 (难度1 或 双人玩家1)
+    const AVATAR_PLAYER2 = ""; // 对手头像2 (难度2 或 双人玩家2)
 
-    // 当前使用的头像
-    let currentPlayer1Head = AVATAR_HEAD0;
-    let currentPlayer2Head = AVATAR_HEAD1;
+    // 游戏模式与设置
+    let gameMode = 'auto';       // 'auto' 或 'manual'
+    let difficulty = 1;         // 1 或 2 (仅人机)
+    let manualFirstPlayer = 1;  // 1 或 2 (双人谁先开球)
+    let gameStarted = false;
+    let paused = false;
 
-    function initAvatars() {
-        applyAvatar('player1Img', 'player1Placeholder', currentPlayer1Head);
-        applyAvatar('player2Img', 'player2Placeholder', currentPlayer2Head);
-    }
-    function applyAvatar(imgId, placeholderId, url) {
-        const img = document.getElementById(imgId);
-        const placeholder = document.getElementById(placeholderId);
-        if (url && url.trim() !== '') {
-            img.src = url.trim();
-            img.style.display = 'block';
-            placeholder.style.display = 'none';
+    // 初始化头像 (根据模式设置)
+    function applyAvatars() {
+        const p1Img = document.getElementById('player1Img');
+        const p2Img = document.getElementById('player2Img');
+        const p1Placeholder = document.getElementById('player1Placeholder');
+        const p2Placeholder = document.getElementById('player2Placeholder');
+
+        // 玩家1 (左侧)
+        let avatar1 = '';
+        if (gameMode === 'auto') {
+            avatar1 = AVATAR_PLAYER0; // 人机: 玩家自己用头像0
         } else {
-            img.style.display = 'none';
-            placeholder.style.display = 'flex';
+            // 双人: 根据先手决定哪边用头像1/2
+            if (manualFirstPlayer === 1) {
+                avatar1 = AVATAR_PLAYER1; // 头像1先开球，左侧是头像1
+            } else {
+                avatar1 = AVATAR_PLAYER2; // 头像2先开球，左侧是头像2
+            }
+        }
+
+        // 玩家2 (右侧)
+        let avatar2 = '';
+        if (gameMode === 'auto') {
+            avatar2 = difficulty === 1 ? AVATAR_PLAYER1 : AVATAR_PLAYER2;
+        } else {
+            if (manualFirstPlayer === 1) {
+                avatar2 = AVATAR_PLAYER2; // 右侧是头像2
+            } else {
+                avatar2 = AVATAR_PLAYER1; // 右侧是头像1
+            }
+        }
+
+        // 设置头像
+        setAvatarImg(p1Img, p1Placeholder, avatar1);
+        setAvatarImg(p2Img, p2Placeholder, avatar2);
+
+        // 设置玩家名
+        if (gameMode === 'auto') {
+            document.getElementById('player1Name').textContent = '你';
+            document.getElementById('player2Name').textContent = difficulty === 1 ? 'AI (难度1)' : 'AI (难度2)';
+            document.getElementById('player2Placeholder').textContent = '🤖';
+        } else {
+            document.getElementById('player1Name').textContent = manualFirstPlayer === 1 ? '玩家1' : '玩家2';
+            document.getElementById('player2Name').textContent = manualFirstPlayer === 1 ? '玩家2' : '玩家1';
+            document.getElementById('player2Placeholder').textContent = '👤';
         }
     }
+
+    function setAvatarImg(imgElem, placeholderElem, url) {
+        if (url && url.trim() !== '') {
+            imgElem.src = url.trim();
+            imgElem.style.display = 'block';
+            placeholderElem.style.display = 'none';
+        } else {
+            imgElem.style.display = 'none';
+            placeholderElem.style.display = 'flex';
+        }
+    }
+
     function handleAvatarError(imgId, placeholderId) {
         document.getElementById(imgId).style.display = 'none';
         document.getElementById(placeholderId).style.display = 'flex';
     }
 
-    // 游戏状态
-    let gameMode = 'auto';      // 'auto' | 'manual'
-    let difficulty = 1;        // 1 或 2
-    let firstPlayer = 1;       // 双人模式下谁先开球 (1或2)
-    let gameStarted = false;
-    let paused = false;
-
+    // 模式选择
     function selectMode(mode) {
         gameMode = mode;
         document.getElementById('modeAuto').classList.toggle('selected', mode === 'auto');
         document.getElementById('modeManual').classList.toggle('selected', mode === 'manual');
-        // 显示/隐藏对应面板
-        document.getElementById('difficultyPanel').style.display = mode === 'auto' ? 'block' : 'none';
-        document.getElementById('firstPlayerPanel').style.display = mode === 'manual' ? 'block' : 'none';
-        // 更新头像预览
-        if (mode === 'auto') {
-            currentPlayer1Head = AVATAR_HEAD0;
-            currentPlayer2Head = (difficulty === 1) ? AVATAR_HEAD1 : AVATAR_HEAD2;
-            document.getElementById('player2Name').textContent = 'AI对手';
-            document.getElementById('player2Placeholder').textContent = '🤖';
-        } else {
-            currentPlayer1Head = AVATAR_HEAD1;
-            currentPlayer2Head = AVATAR_HEAD2;
-            document.getElementById('player2Name').textContent = '玩家2';
-            document.getElementById('player2Placeholder').textContent = '👤';
-        }
-        initAvatars();
+        renderSubOptions();
+        applyAvatars();
     }
 
-    function selectDifficulty(level) {
-        difficulty = level;
-        document.getElementById('diff1').classList.toggle('selected', level === 1);
-        document.getElementById('diff2').classList.toggle('selected', level === 2);
+    function renderSubOptions() {
+        const container = document.getElementById('subOptions');
         if (gameMode === 'auto') {
-            currentPlayer2Head = (level === 1) ? AVATAR_HEAD1 : AVATAR_HEAD2;
-            initAvatars();
+            container.innerHTML = `
+                <p style="color:#ccc; margin-bottom:8px;">选择难度</p>
+                <div class="mode-btn-group" style="margin-bottom:0;">
+                    <button class="mode-btn ${difficulty===1?'selected':''}" id="diff1Btn" onclick="setDifficulty(1)">难度1</button>
+                    <button class="mode-btn ${difficulty===2?'selected':''}" id="diff2Btn" onclick="setDifficulty(2)">难度2</button>
+                </div>
+            `;
+        } else {
+            container.innerHTML = `
+                <p style="color:#ccc; margin-bottom:8px;">选择先手玩家</p>
+                <div class="mode-btn-group" style="margin-bottom:0;">
+                    <button class="mode-btn ${manualFirstPlayer===1?'selected':''}" id="first1Btn" onclick="setManualFirst(1)">头像1先开球</button>
+                    <button class="mode-btn ${manualFirstPlayer===2?'selected':''}" id="first2Btn" onclick="setManualFirst(2)">头像2先开球</button>
+                </div>
+            `;
         }
     }
 
-    function selectFirstPlayer(player) {
-        firstPlayer = player;
-        document.getElementById('firstPlayer1').classList.toggle('selected', player === 1);
-        document.getElementById('firstPlayer2').classList.toggle('selected', player === 2);
+    function setDifficulty(diff) {
+        difficulty = diff;
+        renderSubOptions();
+        applyAvatars();
     }
 
+    function setManualFirst(player) {
+        manualFirstPlayer = player;
+        renderSubOptions();
+        applyAvatars();
+    }
+
+    function initAvatars() {
+        // 默认调用 applyAvatars 设置
+        applyAvatars();
+    }
+
+    // 开始游戏
     function startGame() {
-        document.getElementById('overlay').style.display = 'none';
-        document.getElementById('resultOverlay').style.display = 'none';
-        gameStarted = true;
+        document.getElementById('overlay').style.display='none';
+        document.getElementById('resultOverlay').style.display='none';
+        gameStarted=true;
         paused = false;
         updatePauseUI();
         resetGame();
@@ -366,32 +400,32 @@
                     updateActive();
                     updateStatus();
                     startTurnTimer();
-                    if (!paused) setTimeout(aiTakeShot, 300);
+                    if(!paused) setTimeout(aiTakeShot, 300);
                 }
             }, 600);
         }
     }
 
     function showOverlay() {
-        document.getElementById('overlay').style.display = 'flex';
-        document.getElementById('resultOverlay').style.display = 'none';
-        gameStarted = false;
+        document.getElementById('overlay').style.display='flex';
+        document.getElementById('resultOverlay').style.display='none';
+        gameStarted=false;
         paused = false;
         updatePauseUI();
         stopTurnTimer();
-        if (aiTimeout) clearTimeout(aiTimeout);
-        aiThinking = false;
+        if(aiTimeout)clearTimeout(aiTimeout);
+        aiThinking=false;
     }
 
     function resetAndPlayAgain() {
-        document.getElementById('resultOverlay').style.display = 'none';
+        document.getElementById('resultOverlay').style.display='none';
         paused = false;
         updatePauseUI();
         resetGame();
         gameState = 'placing_cue';
-        gameStarted = true;
+        gameStarted=true;
         updateStatus();
-        if (gameMode === 'auto' && currentPlayer === 2) {
+        if (gameMode==='auto' && currentPlayer===2) {
             setTimeout(() => {
                 if (gameState === 'placing_cue' && !paused) {
                     placeCueInD();
@@ -399,7 +433,7 @@
                     updateActive();
                     updateStatus();
                     startTurnTimer();
-                    if (!paused) setTimeout(aiTakeShot, 300);
+                    if(!paused) setTimeout(aiTakeShot, 300);
                 }
             }, 600);
         }
@@ -423,10 +457,9 @@
         document.getElementById('btnPause').textContent = paused ? '▶ 继续' : '⏯ 暂停';
     }
 
-    // -------------------- 游戏核心 --------------------
-    const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d');
-    const LOGIC_WIDTH = 940, LOGIC_HEIGHT = 500;
-    const TABLE_LEFT = 40, TABLE_TOP = 40, TABLE_RIGHT = 900, TABLE_BOTTOM = 460;
+    const canvas=document.getElementById('gameCanvas'), ctx=canvas.getContext('2d');
+    const LOGIC_WIDTH=940, LOGIC_HEIGHT=500;
+    const TABLE_LEFT=40, TABLE_TOP=40, TABLE_RIGHT=900, TABLE_BOTTOM=460;
     const TABLE_CENTER_X = 470, TABLE_CENTER_Y = 250;
     const BAULK_X = 255;
     const D_RADIUS = 85, BALL_RADIUS = 15, BALL_DIAMETER = 30, POCKET_RADIUS = 26;
@@ -438,9 +471,9 @@
         {x:TABLE_CENTER_X, y:TABLE_TOP}, {x:TABLE_CENTER_X, y:TABLE_BOTTOM}
     ];
 
-    const BALL_TYPE = {CUE:'cue',RED:'red',YELLOW:'yellow',GREEN:'green',BROWN:'brown',BLUE:'blue',PINK:'pink',BLACK:'black'};
-    const BALL_VALUE = {red:1,yellow:2,green:3,brown:4,blue:5,pink:6,black:7};
-    const COLOR_ORDER = ['yellow','green','brown','blue','pink','black'];
+    const BALL_TYPE={CUE:'cue',RED:'red',YELLOW:'yellow',GREEN:'green',BROWN:'brown',BLUE:'blue',PINK:'pink',BLACK:'black'};
+    const BALL_VALUE={red:1,yellow:2,green:3,brown:4,blue:5,pink:6,black:7};
+    const COLOR_ORDER=['yellow','green','brown','blue','pink','black'];
     const COLOR_NAMES = { yellow:'黄球', green:'绿球', brown:'棕球', blue:'蓝球', pink:'粉球', black:'黑球' };
 
     function getInitialBalls(){
@@ -509,39 +542,19 @@
         balls=getInitialBalls();
         player1Score=player2Score=0;
         // 根据模式设置先手
-        if (gameMode === 'manual') {
-            currentPlayer = firstPlayer;
+        if (gameMode === 'auto') {
+            currentPlayer = 1; // 玩家先手
         } else {
-            currentPlayer = 1; // 人机玩家先手
+            currentPlayer = manualFirstPlayer; // 双人按选择
         }
         targetType='red'; colorSequenceIndex=0;
         gameState='placing_cue'; lastPocketedBalls=[]; foulThisShot=false; foulMessage='';
         isAiming=false; aiThinking=false; if(aiTimeout)clearTimeout(aiTimeout);
         firstHitBall = null;
         paused = false; updatePauseUI();
-        // 更新界面显示
-        updatePlayerNamesAndAvatars();
         updateScore(); updateTarget(); updateActive(); updateStatus();
         startTurnTimer();
-    }
-
-    function updatePlayerNamesAndAvatars() {
-        const p1Name = document.getElementById('player1Name');
-        const p2Name = document.getElementById('player2Name');
-        if (gameMode === 'auto') {
-            p1Name.textContent = '你';
-            p2Name.textContent = 'AI对手';
-            currentPlayer1Head = AVATAR_HEAD0;
-            currentPlayer2Head = (difficulty === 1) ? AVATAR_HEAD1 : AVATAR_HEAD2;
-            document.getElementById('player2Placeholder').textContent = '🤖';
-        } else {
-            p1Name.textContent = '玩家1';
-            p2Name.textContent = '玩家2';
-            currentPlayer1Head = AVATAR_HEAD1;
-            currentPlayer2Head = AVATAR_HEAD2;
-            document.getElementById('player2Placeholder').textContent = '👤';
-        }
-        initAvatars();
+        applyAvatars(); // 确保头像正确
     }
 
     function updateScore(){
@@ -575,22 +588,24 @@
         if(paused) bar.textContent = '⏸️ 游戏暂停';
         else if(!gameStarted) bar.textContent='🎯 请选择对手模式后开始游戏';
         else if(gameState==='game_over'){
-            const w = player1Score>player2Score ? (gameMode==='manual'?'玩家1':'你') : (gameMode==='manual'?'玩家2':'AI对手');
+            const w = (currentPlayer === 1 ? (gameMode==='auto' ? '你' : (manualFirstPlayer===1 ? '玩家1' : '玩家2')) : (gameMode==='auto' ? 'AI' : (manualFirstPlayer===1 ? '玩家2' : '玩家1')));
             bar.textContent=`🏆 游戏结束！${w}获胜 ${player1Score}:${player2Score}`;
         } else if(gameState==='placing_cue') bar.textContent=`📍 请在D区放置白球 ⏱️ ${turnTimeLeft}s`;
         else if(foulThisShot) bar.textContent=`⚠ 犯规！${foulMessage} ⏱️ ${turnTimeLeft}s`;
         else if(aiThinking) bar.textContent=`🤖 AI思考中... ⏱️ ${turnTimeLeft}s`;
         else {
-            const pn = currentPlayer===1 ? (gameMode==='manual'?'玩家1':'你') : (gameMode==='manual'?'玩家2':'AI对手');
+            const pn = currentPlayer===1 ? (gameMode==='auto' ? '你' : (manualFirstPlayer===1 ? '玩家1' : '玩家2')) : (gameMode==='auto' ? 'AI' : (manualFirstPlayer===1 ? '玩家2' : '玩家1'));
             const ts = targetType==='red'?'红球':(targetType==='color'?'任意彩球':COLOR_NAMES[COLOR_ORDER[colorSequenceIndex]]);
             bar.textContent=`🎯 ${pn} 击打 ${ts} ⏱️ ${turnTimeLeft}s`;
         }
     }
     function showGameOverOverlay(){
-        const w=player1Score>player2Score?'你':(gameMode==='auto'?'AI对手':'对手');
+        const winner = (player1Score > player2Score) ? 
+            (gameMode==='auto' ? '你' : (manualFirstPlayer===1 ? '玩家1' : '玩家2')) :
+            (gameMode==='auto' ? 'AI' : (manualFirstPlayer===1 ? '玩家2' : '玩家1'));
         document.getElementById('resultTitle').textContent='🏆 比赛结束';
         document.getElementById('resultScore').textContent=`${player1Score} : ${player2Score}`;
-        document.getElementById('winnerText').textContent=`获胜者：${w}`;
+        document.getElementById('winnerText').textContent=`获胜者：${winner}`;
         document.getElementById('resultOverlay').style.display='flex';
     }
 
@@ -687,8 +702,8 @@
             }
 
             if(ball.isCue && isAiming && gameState==='aiming' && !paused){
-                const isHuman=(currentPlayer===1)||(gameMode==='manual');
-                if(isHuman){
+                const isHuman = (currentPlayer===1 && gameMode==='auto') || (gameMode==='manual'); // 人类玩家
+                if(isHuman && currentPlayer === 1 ? true : (gameMode==='manual' ? true : false)) {
                     const dx=aimStartX-aimCurrentX, dy=aimStartY-aimCurrentY;
                     const dist=Math.sqrt(dx*dx+dy*dy);
                     if(dist>3){
@@ -795,7 +810,6 @@
             if(scorer===1) player1Score+=foulPenalty; else player2Score+=foulPenalty;
             potted.forEach(b=>{ if(!b.isCue){ b.isPocketed=false; if(b.originalX){ b.x=b.originalX; b.y=b.originalY; } } });
             if(cue.isPocketed){
-                // 白球落袋：保持落袋状态，交换回合，进入放置状态
                 cue.isPocketed = true;
                 cue.vx=0;cue.vy=0;
                 currentPlayer = currentPlayer===1?2:1;
@@ -967,14 +981,13 @@
 
     function handleDown(e){
         if(!gameStarted||gameState==='game_over'||gameState==='moving'||paused) return;
-        if(aiThinking&&currentPlayer===2&&gameMode==='auto') return;
-        if(!((currentPlayer===1)||gameMode==='manual')) return;
+        // 人机时玩家1可操作，双人时都可以操作
+        if(gameMode==='auto' && currentPlayer===2 && !aiThinking) return;
         e.preventDefault();
         const pos=screenToLogic(e.touches?e.touches[0].clientX:e.clientX, e.touches?e.touches[0].clientY:e.clientY);
         if(gameState==='placing_cue'){
             const cue=balls.find(b=>b.isCue);
             if(cue && isInD(pos.x,pos.y) && !balls.some(b=>!b.isPocketed&&b!==cue&&Math.hypot(b.x-pos.x,b.y-pos.y)<BALL_DIAMETER)){
-                // 玩家在D区空白处点击放置白球
                 cue.isPocketed=false;
                 cue.x=pos.x; cue.y=pos.y;
                 cue.vx=0;cue.vy=0;
@@ -1118,9 +1131,9 @@
         if(gameStarted && gameState==='moving' && !paused){ updatePhysics(dt); aiCheck=true; }
         if(aiCheck && gameState==='aiming' && gameStarted && !paused){
             aiCheck=false;
-            if(currentPlayer===2 && gameMode==='auto' && !aiThinking){
+            if(gameMode==='auto' && currentPlayer===2 && !aiThinking){
                 if(!foulThisShot) setTimeout(aiTakeShot,300);
-                else setTimeout(()=>{ if(currentPlayer===2&&gameMode==='auto'&&gameState==='aiming'&&!paused) aiTakeShot(); },1800);
+                else setTimeout(()=>{ if(gameMode==='auto'&&currentPlayer===2&&gameState==='aiming'&&!paused) aiTakeShot(); },1800);
             }
             if((gameMode==='manual'||currentPlayer===1) && balls.find(b=>b.isCue&&b.isPocketed) && gameState==='aiming'){
                 gameState='placing_cue'; updateStatus(); updateActive();
@@ -1148,11 +1161,15 @@
         requestAnimationFrame(loop);
     }
 
-    initAvatars(); resizeCanvas(); resetGame();
+    // 初始化
+    initAvatars();
+    resizeCanvas();
+    resetGame();
     document.getElementById('overlay').style.display='flex';
-    gameStarted=false; selectMode('auto');
+    gameStarted=false;
+    selectMode('auto');
+    renderSubOptions();
     requestAnimationFrame(loop);
-
-    </script>
+</script>
 </body>
 </html>
