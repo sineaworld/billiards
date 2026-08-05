@@ -31,7 +31,7 @@
             background: #000;
         }
         .game-wrapper {
-            width: 100%; max-width: 900px;
+            width: 100%; max-width: 960px;
             background: var(--panel-bg); border-radius: 20px;
             box-shadow: 0 4px 20px rgba(0,0,0,0.5);
             display: flex; flex-direction: column; gap: 10px;
@@ -91,16 +91,16 @@
         }
         .canvas-container {
             position:relative; width:100%;
-            aspect-ratio: 2 / 1;
+            aspect-ratio: 940 / 500;
             max-height: 55vh;
             background:#000; border-radius:12px; overflow:hidden;
             box-shadow:inset 0 0 30px rgba(0,0,0,0.8);
             display:flex; align-items:center; justify-content:center;
             touch-action:none;
-            transition: max-height 0.3s;
+            transition: max-height 0.3s, overflow 0s;
         }
         body.fullscreen-active .canvas-container {
-            max-height: 75vh;
+            max-height: 90vh;
             border-radius: 0;
             box-shadow: none;
         }
@@ -122,6 +122,7 @@
         .btn:active { transform:scale(0.95); }
         .btn.small { padding:7px 14px; font-size:0.75rem; border-radius:18px; }
         .btn.fullscreen-btn { background: #3a5a7c; }
+        .btn.pause-btn { background: #6c5b3e; }
         .target-display {
             color:#ccc; font-size:0.8rem; display:flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:center;
         }
@@ -168,13 +169,22 @@
         .start-btn:hover, .result-btn:hover { background:#5a9a6e; }
         .result-score { font-size:2.5rem; font-weight:900; margin:10px 0; color:#f1c40f; }
 
-        @media (max-width:600px) {
-            .avatar-container { width:38px; height:38px; }
-            .player-name { font-size:0.7rem; }
-            .player-score { font-size:1rem; padding:3px 10px; }
-            .btn { padding:8px 14px; font-size:0.75rem; }
-            .status-bar { font-size:0.7rem; }
+        .pause-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 50;
         }
+        .pause-dialog {
+            background: #1e2d3d;
+            border-radius: 16px;
+            padding: 20px 30px;
+            text-align: center;
+            color: #fff;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.7);
+        }
+        .pause-dialog h3 { font-size: 1.3rem; color: #f1c40f; margin-bottom: 12px; }
     </style>
 </head>
 <body>
@@ -205,12 +215,19 @@
     <div class="status-bar" id="statusBar">🎯 请选择对手模式后开始游戏</div>
     <div class="canvas-container" id="canvasContainer">
         <canvas id="gameCanvas"></canvas>
+        <div class="pause-overlay" id="pauseOverlay" style="display:none;">
+            <div class="pause-dialog">
+                <h3>⏸️ 游戏暂停</h3>
+                <button class="btn small" onclick="togglePause()">▶ 继续游戏</button>
+            </div>
+        </div>
     </div>
     <div class="bottom-bar">
         <div class="target-display" id="targetDisplayContainer">
             <span style="color:#ccc;">目标:</span> <span id="targetDisplay">红球</span>
         </div>
         <button class="btn small" id="btnReset">🔄 重新开局</button>
+        <button class="btn small pause-btn" id="btnPause">⏯ 暂停</button>
         <button class="btn small fullscreen-btn" id="btnFullscreen">⛶ 全屏模式</button>
     </div>
 </div>
@@ -253,7 +270,7 @@
         document.getElementById(placeholderId).style.display='flex';
     }
 
-    let gameMode='auto', gameStarted=false;
+    let gameMode='auto', gameStarted=false, paused = false;
     function selectMode(mode) {
         gameMode=mode;
         document.getElementById('modeAuto').classList.toggle('selected', mode==='auto');
@@ -265,18 +282,20 @@
         document.getElementById('overlay').style.display='none';
         document.getElementById('resultOverlay').style.display='none';
         gameStarted=true;
+        paused = false;
+        updatePauseUI();
         resetGame();
         gameState = 'placing_cue';
         updateStatus();
         if (gameMode==='auto' && currentPlayer===2) {
             setTimeout(() => {
-                if (gameState === 'placing_cue') {
+                if (gameState === 'placing_cue' && !paused) {
                     placeCueInD();
                     gameState = 'aiming';
                     updateActive();
                     updateStatus();
                     startTurnTimer();
-                    setTimeout(aiTakeShot, 300);
+                    if(!paused) setTimeout(aiTakeShot, 300);
                 }
             }, 600);
         }
@@ -285,37 +304,59 @@
         document.getElementById('overlay').style.display='flex';
         document.getElementById('resultOverlay').style.display='none';
         gameStarted=false;
+        paused = false;
+        updatePauseUI();
         stopTurnTimer();
         if(aiTimeout)clearTimeout(aiTimeout);
         aiThinking=false;
     }
     function resetAndPlayAgain() {
         document.getElementById('resultOverlay').style.display='none';
+        paused = false;
+        updatePauseUI();
         resetGame();
         gameState = 'placing_cue';
         gameStarted=true;
         updateStatus();
         if (gameMode==='auto' && currentPlayer===2) {
             setTimeout(() => {
-                if (gameState === 'placing_cue') {
+                if (gameState === 'placing_cue' && !paused) {
                     placeCueInD();
                     gameState = 'aiming';
                     updateActive();
                     updateStatus();
                     startTurnTimer();
-                    setTimeout(aiTakeShot, 300);
+                    if(!paused) setTimeout(aiTakeShot, 300);
                 }
             }, 600);
         }
     }
 
+    function togglePause() {
+        if (!gameStarted || gameState === 'game_over') return;
+        paused = !paused;
+        updatePauseUI();
+        if (paused) {
+            stopTurnTimer();
+        } else {
+            if (gameState === 'aiming' || gameState === 'placing_cue') {
+                startTurnTimer();
+            }
+        }
+    }
+
+    function updatePauseUI() {
+        document.getElementById('pauseOverlay').style.display = paused ? 'flex' : 'none';
+        document.getElementById('btnPause').textContent = paused ? '▶ 继续' : '⏯ 暂停';
+    }
+
     const canvas=document.getElementById('gameCanvas'), ctx=canvas.getContext('2d');
-    const LOGIC_WIDTH=840, LOGIC_HEIGHT=420;
-    const TABLE_LEFT=40, TABLE_TOP=40, TABLE_RIGHT=800, TABLE_BOTTOM=380;
-    const TABLE_CENTER_X = 420, TABLE_CENTER_Y = 210;
-    const BAULK_X = 230;
-    const D_RADIUS = 75, BALL_RADIUS = 15, BALL_DIAMETER = 30, POCKET_RADIUS = 26;
-    const MAX_PULLBACK = 80, MAX_POWER_DIST = 250, FORCE_RING_FACTOR = 30;
+    const LOGIC_WIDTH=940, LOGIC_HEIGHT=500;
+    const TABLE_LEFT=40, TABLE_TOP=40, TABLE_RIGHT=900, TABLE_BOTTOM=460;
+    const TABLE_CENTER_X = 470, TABLE_CENTER_Y = 250;
+    const BAULK_X = 255;
+    const D_RADIUS = 85, BALL_RADIUS = 15, BALL_DIAMETER = 30, POCKET_RADIUS = 26;
+    const MAX_PULLBACK = 90, MAX_POWER_DIST = 220, FORCE_RING_FACTOR = 35;
 
     const pockets = [
         {x:TABLE_LEFT, y:TABLE_TOP}, {x:TABLE_RIGHT, y:TABLE_TOP},
@@ -330,8 +371,9 @@
 
     function getInitialBalls(){
         const balls=[];
+        // 白球初始为落袋状态，需要玩家手动放置
         balls.push({id:'cue', type:BALL_TYPE.CUE, color:'#f8f8f8', x:0, y:0, vx:0,vy:0,radius:BALL_RADIUS,value:0,isPocketed:true,isCue:true});
-        const redStartX=590, rowSpacing=BALL_DIAMETER*Math.cos(Math.PI/6), colSpacing=BALL_DIAMETER;
+        const redStartX=665, rowSpacing=BALL_DIAMETER*Math.cos(Math.PI/6), colSpacing=BALL_DIAMETER;
         const rows=[[1,redStartX,TABLE_CENTER_Y],[2,redStartX+rowSpacing,TABLE_CENTER_Y-colSpacing/2],[3,redStartX+rowSpacing*2,TABLE_CENTER_Y-colSpacing],[4,redStartX+rowSpacing*3,TABLE_CENTER_Y-colSpacing*1.5],[5,redStartX+rowSpacing*4,TABLE_CENTER_Y-colSpacing*2]];
         let rid=1;
         rows.forEach(([cnt,rx,ry])=>{ for(let i=0;i<cnt;i++) balls.push({id:'red_'+rid++,type:BALL_TYPE.RED,color:'#d63031',x:rx,y:ry+i*colSpacing,vx:0,vy:0,radius:BALL_RADIUS,value:1,isPocketed:false,isCue:false,originalX:rx,originalY:ry+i*colSpacing}); });
@@ -339,7 +381,7 @@
             {id:'yellow',type:BALL_TYPE.YELLOW,color:'#fdcb6e',x:BAULK_X, y:TABLE_CENTER_Y + D_RADIUS, val:2},
             {id:'green',type:BALL_TYPE.GREEN,color:'#00b894',x:BAULK_X, y:TABLE_CENTER_Y - D_RADIUS, val:3},
             {id:'brown',type:BALL_TYPE.BROWN,color:'#8B4513',x:BAULK_X, y:TABLE_CENTER_Y, val:4},
-            {id:'blue',type:BALL_TYPE.BLUE,color:'#0984e3',x:TABLE_CENTER_X-20, y:TABLE_CENTER_Y, val:5},
+            {id:'blue',type:BALL_TYPE.BLUE,color:'#0984e3',x:TABLE_CENTER_X, y:TABLE_CENTER_Y, val:5},
             {id:'pink',type:BALL_TYPE.PINK,color:'#e84393',x:redStartX-30, y:TABLE_CENTER_Y, val:6},
             {id:'black',type:BALL_TYPE.BLACK,color:'#2d3436',x:redStartX+rowSpacing*4+30, y:TABLE_CENTER_Y, val:7}
         ];
@@ -357,10 +399,12 @@
     const TURN_TIME=20;
 
     function startTurnTimer(){
+        if(paused) return;
         stopTurnTimer();
         turnTimeLeft=TURN_TIME;
         updateStatus();
         turnTimerInterval=setInterval(()=>{
+            if(paused) return;
             turnTimeLeft--;
             updateStatus();
             if(turnTimeLeft<=0){
@@ -371,8 +415,9 @@
                     if(scorer===1) player1Score+=4; else player2Score+=4;
                     updateScore();
                     if(gameState==='placing_cue'){
+                        // 超时时如果还在放置白球，自动在D区放置
                         const cue=balls.find(b=>b.isCue);
-                        if(cue){ cue.isPocketed=false; placeCueInD(); }
+                        if(cue && cue.isPocketed) placeCueInD();
                     }
                     currentPlayer = currentPlayer===1?2:1;
                     resetTarget();
@@ -394,6 +439,7 @@
         gameState='placing_cue'; lastPocketedBalls=[]; foulThisShot=false; foulMessage='';
         isAiming=false; aiThinking=false; if(aiTimeout)clearTimeout(aiTimeout);
         firstHitBall = null;
+        paused = false; updatePauseUI();
         updateScore(); updateTarget(); updateActive(); updateStatus();
         startTurnTimer();
     }
@@ -406,7 +452,6 @@
         if(targetType==='red'){
             d.innerHTML='<span class="target-color-dot target-red"></span> 红球';
         } else if(targetType==='color'){
-            // 显示所有彩球
             d.innerHTML = `
                 <span class="target-color-dot target-yellow"></span>黄球 ·
                 <span class="target-color-dot target-green"></span>绿球 ·
@@ -417,21 +462,21 @@
             `;
         } else if(targetType==='color_sequence'){
             const colorKey = COLOR_ORDER[colorSequenceIndex];
-            const chineseName = COLOR_NAMES[colorKey] || colorKey;
-            d.innerHTML = `<span class="target-color-dot target-${colorKey}"></span> ${chineseName}`;
+            d.innerHTML = `<span class="target-color-dot target-${colorKey}"></span> ${COLOR_NAMES[colorKey]}`;
         }
     }
     function updateActive(){
-        document.getElementById('player1Avatar').classList.toggle('active-player', currentPlayer===1 && gameState==='aiming');
-        document.getElementById('player2Avatar').classList.toggle('active-player', currentPlayer===2 && gameState==='aiming');
+        document.getElementById('player1Avatar').classList.toggle('active-player', currentPlayer===1 && gameState==='aiming' && !paused);
+        document.getElementById('player2Avatar').classList.toggle('active-player', currentPlayer===2 && gameState==='aiming' && !paused);
     }
     function updateStatus(){
         const bar=document.getElementById('statusBar');
-        if(!gameStarted) bar.textContent='🎯 请选择对手模式后开始游戏';
+        if(paused) bar.textContent = '⏸️ 游戏暂停';
+        else if(!gameStarted) bar.textContent='🎯 请选择对手模式后开始游戏';
         else if(gameState==='game_over'){
             const w=player1Score>player2Score?'你':(gameMode==='auto'?'AI对手':'对手');
             bar.textContent=`🏆 游戏结束！${w}获胜 ${player1Score}:${player2Score}`;
-        } else if(gameState==='placing_cue') bar.textContent=`📍 请在D区（弧线与直线之间）放置白球 ⏱️ ${turnTimeLeft}s`;
+        } else if(gameState==='placing_cue') bar.textContent=`📍 请在D区放置白球 ⏱️ ${turnTimeLeft}s`;
         else if(foulThisShot) bar.textContent=`⚠ 犯规！${foulMessage} ⏱️ ${turnTimeLeft}s`;
         else if(aiThinking) bar.textContent=`🤖 AI思考中... ⏱️ ${turnTimeLeft}s`;
         else {
@@ -454,7 +499,7 @@
         const dpr = Math.min(window.devicePixelRatio||1,2);
         let displayWidth = rect.width;
         let displayHeight = rect.height;
-        const aspect = 2.0;
+        const aspect = LOGIC_WIDTH / LOGIC_HEIGHT;
         if (displayWidth / displayHeight > aspect) {
             displayWidth = displayHeight * aspect;
         } else {
@@ -540,7 +585,7 @@
                 ctx.fillStyle='#fff'; ctx.font=`bold ${br*0.8}px sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(ball.value,bx,by);
             }
 
-            if(ball.isCue && isAiming && gameState==='aiming'){
+            if(ball.isCue && isAiming && gameState==='aiming' && !paused){
                 const isHuman=(currentPlayer===1)||(gameMode==='manual');
                 if(isHuman){
                     const dx=aimStartX-aimCurrentX, dy=aimStartY-aimCurrentY;
@@ -583,7 +628,7 @@
             }
         });
 
-        if(gameState==='placing_cue'){
+        if(gameState==='placing_cue' && !paused){
             ctx.fillStyle='rgba(241,196,15,0.15)';
             ctx.beginPath(); ctx.arc(BAULK_X*sxd, TABLE_CENTER_Y*syd, D_RADIUS*sxd, Math.PI/2, 3*Math.PI/2); ctx.fill();
             ctx.strokeStyle='rgba(241,196,15,0.7)'; ctx.lineWidth=3*sxd; ctx.setLineDash([8*sxd,4*sxd]); ctx.stroke(); ctx.setLineDash([]);
@@ -591,7 +636,7 @@
     }
 
     function updatePhysics(dt){
-        if(gameState!=='moving') return;
+        if(gameState!=='moving' || paused) return;
         const friction=0.985, minSpeed=0.08;
         const active=balls.filter(b=>!b.isPocketed);
         active.forEach(b=>{ b.x+=b.vx*dt*60; b.y+=b.vy*dt*60; b.vx*=friction; b.vy*=friction; });
@@ -624,7 +669,7 @@
             processShotResult();
             gameState='aiming'; updateActive(); updateStatus();
             startTurnTimer();
-            if(gameMode==='auto' && currentPlayer===2 && gameState==='aiming') setTimeout(aiTakeShot,400);
+            if(gameMode==='auto' && currentPlayer===2 && gameState==='aiming' && !paused) setTimeout(aiTakeShot,400);
         }
     }
 
@@ -649,7 +694,9 @@
             if(scorer===1) player1Score+=foulPenalty; else player2Score+=foulPenalty;
             potted.forEach(b=>{ if(!b.isCue){ b.isPocketed=false; if(b.originalX){ b.x=b.originalX; b.y=b.originalY; } } });
             if(cue.isPocketed){
-                cue.isPocketed=false; cue.vx=0;cue.vy=0;
+                // 白球落袋：保持落袋状态，交换回合，进入放置状态
+                cue.isPocketed = true;
+                cue.vx=0;cue.vy=0;
                 currentPlayer = currentPlayer===1?2:1;
                 resetTarget();
                 gameState = 'placing_cue';
@@ -727,19 +774,21 @@
     }
 
     function shootBall(dx,dy,power){
-        if(gameState!=='aiming') return;
+        if(gameState!=='aiming' || paused) return;
         const cue=balls.find(b=>b.isCue&&!b.isPocketed); if(!cue) return;
         const dist=Math.sqrt(dx*dx+dy*dy); if(dist<0.001) return;
-        cue.vx=(dx/dist)*power*22; cue.vy=(dy/dist)*power*22;
+        cue.vx=(dx/dist)*power*28;
+        cue.vy=(dy/dist)*power*28;
         gameState='moving'; lastPocketedBalls=[]; foulThisShot=false; isAiming=false;
         firstHitBall = null;
         updateActive(); updateStatus();
     }
 
     function aiTakeShot(){
-        if(gameState!=='aiming'||currentPlayer!==2||gameMode!=='auto'||aiThinking) return;
+        if(gameState!=='aiming'||currentPlayer!==2||gameMode!=='auto'||aiThinking||paused) return;
         aiThinking=true; updateStatus();
         aiTimeout=setTimeout(()=>{
+            if(paused) { aiThinking=false; return; }
             aiThinking=false;
             if(gameState!=='aiming'||currentPlayer!==2) return;
             const cue=balls.find(b=>b.isCue&&!b.isPocketed); if(!cue) return;
@@ -767,8 +816,8 @@
         return Math.hypot(px-(x1+t*dx), py-(y1+t*dy));
     }
 
-    // 全局瞄准控制
     function startGlobalAim() {
+        if(paused) return;
         window.addEventListener('mousemove', windowMouseMove);
         window.addEventListener('mouseup', windowMouseUp);
         window.addEventListener('touchmove', windowTouchMove, { passive: false });
@@ -782,12 +831,12 @@
     }
 
     function windowMouseMove(e) {
-        if (!isAiming) return;
+        if (!isAiming || paused) return;
         const pos = screenToLogic(e.clientX, e.clientY);
         aimCurrentX = pos.x; aimCurrentY = pos.y;
     }
     function windowMouseUp(e) {
-        if (!isAiming) return;
+        if (!isAiming || paused) return;
         stopGlobalAim();
         isAiming = false;
         const cue=balls.find(b=>b.isCue&&!b.isPocketed);
@@ -799,13 +848,13 @@
 
     function windowTouchMove(e) {
         e.preventDefault();
-        if (!isAiming) return;
+        if (!isAiming || paused) return;
         const pos = screenToLogic(e.touches[0].clientX, e.touches[0].clientY);
         aimCurrentX = pos.x; aimCurrentY = pos.y;
     }
     function windowTouchEnd(e) {
         e.preventDefault();
-        if (!isAiming) return;
+        if (!isAiming || paused) return;
         stopGlobalAim();
         isAiming = false;
         const cue=balls.find(b=>b.isCue&&!b.isPocketed);
@@ -816,7 +865,7 @@
     }
 
     function handleDown(e){
-        if(!gameStarted||gameState==='game_over'||gameState==='moving') return;
+        if(!gameStarted||gameState==='game_over'||gameState==='moving'||paused) return;
         if(aiThinking&&currentPlayer===2&&gameMode==='auto') return;
         if(!((currentPlayer===1)||gameMode==='manual')) return;
         e.preventDefault();
@@ -824,8 +873,12 @@
         if(gameState==='placing_cue'){
             const cue=balls.find(b=>b.isCue);
             if(cue && isInD(pos.x,pos.y) && !balls.some(b=>!b.isPocketed&&b!==cue&&Math.hypot(b.x-pos.x,b.y-pos.y)<BALL_DIAMETER)){
-                cue.isPocketed=false; cue.x=pos.x; cue.y=pos.y; cue.vx=0;cue.vy=0;
-                gameState='aiming'; updateActive(); updateStatus();
+                // 玩家在D区空白处点击放置白球
+                cue.isPocketed=false;
+                cue.x=pos.x; cue.y=pos.y;
+                cue.vx=0;cue.vy=0;
+                gameState='aiming';
+                updateActive(); updateStatus();
                 startTurnTimer();
                 if(gameMode==='auto'&&currentPlayer===2) setTimeout(aiTakeShot,400);
             }
@@ -835,14 +888,31 @@
             isAiming=true;
             aimStartX=pos.x; aimStartY=pos.y; aimCurrentX=pos.x; aimCurrentY=pos.y;
             startGlobalAim();
+            if(document.body.classList.contains('fullscreen-active')) {
+                document.getElementById('canvasContainer').style.overflow = 'visible';
+            }
         }
     }
+
+    function resetContainerOverflow() {
+        document.getElementById('canvasContainer').style.overflow = '';
+    }
+
+    const originalWindowMouseUp = windowMouseUp;
+    windowMouseUp = function(e) {
+        originalWindowMouseUp(e);
+        resetContainerOverflow();
+    };
+    const originalWindowTouchEnd = windowTouchEnd;
+    windowTouchEnd = function(e) {
+        originalWindowTouchEnd(e);
+        resetContainerOverflow();
+    };
 
     canvas.addEventListener('mousedown',handleDown);
     canvas.addEventListener('touchstart',handleDown,{passive:false});
     window.addEventListener('resize', resizeCanvas);
 
-    // 全屏控制
     const btnFullscreen = document.getElementById('btnFullscreen');
     function toggleFullscreen() {
         const doc = window.document;
@@ -850,21 +920,27 @@
         const requestFullScreen = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.msRequestFullscreen;
         const cancelFullScreen = doc.exitFullscreen || doc.webkitExitFullscreen || doc.msExitFullscreen;
 
+        const updateBtnText = (full) => {
+            btnFullscreen.textContent = full ? '⛶ 退出全屏' : '⛶ 全屏模式';
+        };
+
         if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
             if (requestFullScreen) {
                 requestFullScreen.call(docEl).then(() => {
                     document.body.classList.add('fullscreen-active');
                     document.body.style.overflow = 'hidden';
+                    updateBtnText(true);
                     resizeCanvas();
                 }).catch(err => {
-                    console.warn('全屏请求失败，手动模拟全屏效果');
                     document.body.classList.add('fullscreen-active');
                     document.body.style.overflow = 'hidden';
+                    updateBtnText(true);
                     resizeCanvas();
                 });
             } else {
                 document.body.classList.add('fullscreen-active');
                 document.body.style.overflow = 'hidden';
+                updateBtnText(true);
                 resizeCanvas();
             }
         } else {
@@ -872,15 +948,18 @@
                 cancelFullScreen.call(doc).then(() => {
                     document.body.classList.remove('fullscreen-active');
                     document.body.style.overflow = '';
+                    updateBtnText(false);
                     resizeCanvas();
                 }).catch(err => {
                     document.body.classList.remove('fullscreen-active');
                     document.body.style.overflow = '';
+                    updateBtnText(false);
                     resizeCanvas();
                 });
             } else {
                 document.body.classList.remove('fullscreen-active');
                 document.body.style.overflow = '';
+                updateBtnText(false);
                 resizeCanvas();
             }
         }
@@ -890,6 +969,7 @@
         if (!document.fullscreenElement) {
             document.body.classList.remove('fullscreen-active');
             document.body.style.overflow = '';
+            btnFullscreen.textContent = '⛶ 全屏模式';
             resizeCanvas();
         }
     });
@@ -897,6 +977,7 @@
         if (!document.webkitFullscreenElement) {
             document.body.classList.remove('fullscreen-active');
             document.body.style.overflow = '';
+            btnFullscreen.textContent = '⛶ 全屏模式';
             resizeCanvas();
         }
     });
@@ -904,55 +985,58 @@
     document.getElementById('btnReset').addEventListener('click',()=>{
         stopTurnTimer(); if(aiTimeout)clearTimeout(aiTimeout); aiThinking=false;
         document.getElementById('resultOverlay').style.display='none';
+        paused = false; updatePauseUI();
         resetGame();
         gameState='placing_cue';
         gameStarted=true;
         updateStatus();
         if(gameMode==='auto' && currentPlayer===2) {
             setTimeout(() => {
-                if (gameState === 'placing_cue') {
+                if (gameState === 'placing_cue' && !paused) {
                     placeCueInD();
                     gameState = 'aiming';
                     updateActive();
                     updateStatus();
                     startTurnTimer();
-                    setTimeout(aiTakeShot, 300);
+                    if(!paused) setTimeout(aiTakeShot, 300);
                 }
             }, 600);
         }
     });
+    document.getElementById('btnPause').addEventListener('click', togglePause);
     window.addEventListener('keydown',e=>{
         if(e.key==='r'||e.key==='R') document.getElementById('btnReset').click();
         if(e.key==='Escape') showOverlay();
         if(e.key==='f'||e.key==='F') toggleFullscreen();
+        if(e.key==='p'||e.key==='P') togglePause();
     });
 
     let lastTime=performance.now(), aiCheck=false;
     function loop(now){
         const dt=Math.min((now-lastTime)/1000,0.05); lastTime=now;
-        if(gameStarted && gameState==='moving'){ updatePhysics(dt); aiCheck=true; }
-        if(aiCheck && gameState==='aiming' && gameStarted){
+        if(gameStarted && gameState==='moving' && !paused){ updatePhysics(dt); aiCheck=true; }
+        if(aiCheck && gameState==='aiming' && gameStarted && !paused){
             aiCheck=false;
             if(currentPlayer===2 && gameMode==='auto' && !aiThinking){
                 if(!foulThisShot) setTimeout(aiTakeShot,300);
-                else setTimeout(()=>{ if(currentPlayer===2&&gameMode==='auto'&&gameState==='aiming') aiTakeShot(); },1800);
+                else setTimeout(()=>{ if(currentPlayer===2&&gameMode==='auto'&&gameState==='aiming'&&!paused) aiTakeShot(); },1800);
             }
             if((gameMode==='manual'||currentPlayer===1) && balls.find(b=>b.isCue&&b.isPocketed) && gameState==='aiming'){
                 gameState='placing_cue'; updateStatus(); updateActive();
             }
         }
-        if(gameStarted && gameState==='placing_cue' && currentPlayer===2 && gameMode==='auto') {
+        if(gameStarted && gameState==='placing_cue' && currentPlayer===2 && gameMode==='auto' && !paused) {
             if (!aiThinking) {
                 aiThinking = true;
                 setTimeout(() => {
-                    if (gameState === 'placing_cue' && currentPlayer === 2) {
+                    if (gameState === 'placing_cue' && currentPlayer === 2 && !paused) {
                         placeCueInD();
                         gameState = 'aiming';
                         updateActive();
                         updateStatus();
                         startTurnTimer();
                         aiThinking = false;
-                        setTimeout(aiTakeShot, 300);
+                        if(!paused) setTimeout(aiTakeShot, 300);
                     } else {
                         aiThinking = false;
                     }
